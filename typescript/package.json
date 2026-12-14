@@ -1,14 +1,27 @@
 {
   "name": "@sinapsi-wiki/sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Client for Sinapsi.wiki, a verified-memory service with MCP and REST APIs.",
   "license": "MIT",
+  "author": "Salesmart S.r.l.",
+  "homepage": "https://sinapsi.wiki/docs/",
   "type": "module",
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
-  "exports": { ".": { "types": "./dist/src/index.d.ts", "import": "./dist/src/index.js" } },
-  "files": ["dist/src", "LICENSE", "README.md"],
-  "engines": { "node": ">=18" },
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "files": [
+    "dist/src",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "tsc -p tsconfig.json && node --test dist/test/"

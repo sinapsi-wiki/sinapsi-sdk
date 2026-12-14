@@ -5,7 +5,7 @@ import {
 import type { Answer, Json, Page, PageHit, PublicWiki, SearchResponse, SearchResult, Source, Space, WriteResult } from "./types.js";
 
 export const DEFAULT_BASE_URL = "https://sinapsi.wiki";
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 
 export interface ClientOptions {
   /** Account token. Defaults to the SINAPSI_TOKEN environment variable where there is one. */
@@ -32,6 +32,20 @@ export interface WriteOptions {
 const HEADER = /\[chunk id=(?<id>\S+) page=(?<page>\S+)(?: section=(?<section>.*?))?(?: date=(?<date>\d{4}-\d{2}-\d{2}))? via=(?<via>\w+) weight=(?<weight>[0-9.]+)\]/g;
 const CURRENT_VERSION = /Versione attuale:\s*(\S+)/;
 
+// The token never travels in clear text: plain http is allowed only towards this computer (tests, a local server).
+function clearTextToRemote(baseUrl: string): boolean {
+  let u: URL;
+  try { u = new URL(baseUrl); } catch { return false; }
+  return u.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+}
+
+// Same as the Python client: SINAPSI_BASE_URL points the client at another server (a test instance).
+function envBaseUrl(): string | undefined {
+  const p = (globalThis as any).process;
+  const v = p && p.env ? p.env.SINAPSI_BASE_URL : undefined;
+  return v ? String(v) : undefined;
+}
+
 function envToken(): string | undefined {
   const p = (globalThis as any).process;
   return p?.env?.SINAPSI_TOKEN || undefined;
@@ -51,12 +65,15 @@ export class Sinapsi {
   readonly baseUrl: string;
   readonly space?: string;
   readonly agent?: string;
+  // (space, page) -> last version this client read or wrote: writePage sends it when none is given (0.1.1).
+  // Without it, a server with "read first" would refuse a page read over REST and written over MCP.
+  private readonly versions = new Map<string, string>();
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
 
   constructor(opts: ClientOptions = {}) {
     this.token = opts.token ?? envToken();
-    this.baseUrl = (opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+    this.baseUrl = (opts.baseUrl ?? envBaseUrl() ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
     this.timeoutMs = (opts.timeout ?? 30) * 1000;
     this.space = opts.space;
     this.agent = opts.agent;
@@ -75,6 +92,9 @@ export class Sinapsi {
     const headers: Record<string, string> = { ...(opts.headers ?? {}) };
     if (opts.auth) {
       if (!this.token) throw new AccessDeniedError("this call needs an account token: set SINAPSI_TOKEN or pass { token }");
+      if (clearTextToRemote(this.baseUrl)) {
+        throw new ConnectionFailedError(`refusing to send the token in clear text to ${this.baseUrl}: use https (http is allowed only for localhost)`);
+      }
       headers.Authorization = `Bearer ${this.token}`;
     }
     let url = this.baseUrl + path;
@@ -93,7 +113,8 @@ export class Sinapsi {
     const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
     let resp: Response;
     try {
-      resp = await this.fetchImpl(url, { method, headers, body, signal: ctl.signal });
+      // redirect "error": a redirect must never carry the token to another address (the Python client does not follow them either)
+      resp = await this.fetchImpl(url, { method, headers, body, signal: ctl.signal, redirect: "error" });
     } catch (e: any) {
       if (e?.name === "AbortError") throw new ConnectionFailedError(`timeout after ${this.timeoutMs / 1000}s`);
       throw new ConnectionFailedError(`network error: ${e?.message ?? e}`);
@@ -218,7 +239,9 @@ export class Sinapsi {
   /** A page of a private space, with the `version` to pass as `baseVersion` when writing. */
   async getPage(slug: string, opts: { space?: string } = {}): Promise<Page> {
     try {
-      const d = await this.json("GET", `/api/v1/spaces/${this.spaceId(opts.space)}/pages/${slug}`);
+      const space = this.spaceId(opts.space);
+      const d = await this.json("GET", `/api/v1/spaces/${space}/pages/${slug}`);
+      if (d.version) this.versions.set(`${space}\u0000${slug}`, d.version);
       return { slug: d.slug ?? slug, title: d.title ?? slug, body: d.body ?? "", version: d.version, backlinks: d.backlinks ?? [], raw: d };
     } catch (e) {
       if (e instanceof NotFoundError) throw new PageNotFoundError(e.message, e.status, e.body);
@@ -235,7 +258,8 @@ export class Sinapsi {
     const space = this.spaceId(opts.space);
     const sources = opts.sources?.map((s) => ({ url: s.url, letta_il: s.readOn, nota: s.note }));
     const text = await this.mcp("write_page", {
-      slug, title, content, space, sources, publishable: opts.publishable, base_version: opts.baseVersion, agent: opts.agent ?? this.agent,
+      slug, title, content, space, sources, publishable: opts.publishable,
+      base_version: opts.baseVersion ?? this.versions.get(`${space}\u0000${slug}`), agent: opts.agent ?? this.agent,
     });
     let d: Json;
     try { d = JSON.parse(text); } catch { throw new ToolError(text.slice(0, 300) || "write_page returned no JSON"); }
@@ -245,6 +269,7 @@ export class Sinapsi {
       });
     }
     if (!d.accepted) throw new ToolError(d.reason ?? d.error ?? text.slice(0, 300));
+    if (d.version) this.versions.set(`${space}\u0000${slug}`, d.version);
     return {
       space: d.space ?? space, slug: d.slug ?? slug, version: d.version, carried: d.carried ?? 0, fresh: d.fresh ?? 0,
       retired: d.retired ?? 0, unchanged: false, attempts: 1, raw: d,

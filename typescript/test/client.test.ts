@@ -197,3 +197,49 @@ test("sources are sent with the documented names", async () => {
   assert.deepEqual(got.sources, [{ url: "https://example.com", letta_il: "2026-12-01", nota: "n" }]);
   assert.equal(got.agent, "a-1");
 });
+
+// ---- sicurezza (14/12/2026): il token non parte mai in chiaro verso un altro computer, né segue un reindirizzamento
+import { ConnectionFailedError } from "../src/index.js";
+
+for (const url of ["http://sinapsi.wiki", "http://example.com:8080"]) {
+  test(`token never sent over plain http to ${url}`, async () => {
+    const c = new Sinapsi({ token: "t".repeat(24), baseUrl: url, fetch: (async () => { throw new Error("no request expected"); }) as typeof fetch });
+    await assert.rejects(c.listSpaces(), ConnectionFailedError);
+  });
+}
+
+for (const url of ["http://localhost:8001", "http://127.0.0.1:4205"]) {
+  test(`plain http allowed for this computer: ${url}`, async () => {
+    let auth = "";
+    const c = new Sinapsi({ token: "t".repeat(24), baseUrl: url, fetch: (async (_u: any, init: any) => { auth = init.headers.Authorization; return jsonResponse([]); }) as typeof fetch });
+    await c.listSpaces();
+    assert.equal(auth, "Bearer " + "t".repeat(24));
+  });
+}
+
+test("requests never follow redirects", async () => {
+  let redirect = "";
+  const c = new Sinapsi({ token: "x".repeat(24), fetch: (async (_u: any, init: any) => { redirect = init.redirect; return jsonResponse([]); }) as typeof fetch });
+  await c.listSpaces();
+  assert.equal(redirect, "error");
+});
+
+// ---- 0.1.1: writePage sends the last version this client read or wrote ("read first" on the server)
+test("writePage sends the version read with getPage", async () => {
+  const sent: (string | undefined)[] = [];
+  const c = new Sinapsi({ token: "t".repeat(24), space: "s", fetch: (async (url: any, init: any) => {
+    const u = String(url);
+    if (init.method === "GET" && u.endsWith("/pages/limite")) return jsonResponse({ slug: "limite", title: "Limite", body: "x", version: "v-read" });
+    if (u.endsWith("/mcp/")) {
+      sent.push(JSON.parse(init.body).params.arguments.base_version);
+      return mcpText({ accepted: true, slug: "limite", version: "v-written" });
+    }
+    return jsonResponse({ detail: "?" }, 404);
+  }) as typeof fetch });
+  await c.writePage("new", "New", "text");
+  await c.getPage("limite");
+  await c.writePage("limite", "Limite", "text");
+  await c.writePage("limite", "Limite", "text 2");
+  await c.writePage("limite", "Limite", "t", { baseVersion: "explicit" });
+  assert.deepEqual(sent, [undefined, "v-read", "v-written", "explicit"]);
+});

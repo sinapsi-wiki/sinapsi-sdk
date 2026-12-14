@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from urllib.parse import urlsplit
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
 import httpx
@@ -34,7 +35,15 @@ from .models import (
 )
 
 DEFAULT_BASE_URL = "https://sinapsi.wiki"
-__version__ = "0.1.0"
+__version__ = "0.1.1"
+# The token never travels in clear text: plain http is allowed only towards this computer (tests, a local server).
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+
+
+def _clear_text_to_remote(base_url: str) -> bool:
+    parts = urlsplit(base_url)
+    return parts.scheme.lower() == "http" and (parts.hostname or "") not in _LOCAL_HOSTS
+
 
 _HEADER = re.compile(
     r"\[chunk id=(?P<id>\S+) page=(?P<page>\S+)"
@@ -74,6 +83,10 @@ class Sinapsi:
         self.base_url = (base_url or os.environ.get("SINAPSI_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
         self.space = space
         self.agent = agent
+        # (spazio, pagina) -> ultima versione letta o scritta da questo client: write_page la manda da sola se non
+        # ne passi una (0.1.1). Senza, il server con «leggi prima» rifiuterebbe una pagina letta via REST e scritta
+        # via MCP, che per lui sono due sessioni diverse.
+        self._versioni: Dict[tuple, str] = {}
         self._http = httpx.Client(timeout=timeout, transport=transport, headers={"User-Agent": f"sinapsi-python/{__version__}"})
 
     def close(self) -> None:
@@ -96,6 +109,9 @@ class Sinapsi:
     def _need_token(self) -> Dict[str, str]:
         if not self.token:
             raise AccessDeniedError("this call needs an account token: set SINAPSI_TOKEN or pass token=...")
+        if _clear_text_to_remote(self.base_url):
+            raise ConnectionFailedError(
+                f"refusing to send the token in clear text to {self.base_url}: use https (http is allowed only for localhost)")
         return {"Authorization": f"Bearer {self.token}"}
 
     def _send(self, method: str, path: str, *, auth: bool, **kw: Any) -> httpx.Response:
@@ -269,8 +285,11 @@ class Sinapsi:
             d = self._json("GET", f"/api/v1/spaces/{self._space(space)}/pages/{slug}")
         except NotFoundError as exc:
             raise PageNotFoundError(exc.message, exc.status, exc.body) from exc
-        return Page(slug=d.get("slug", slug), title=d.get("title", slug), body=d.get("body", ""),
+        page = Page(slug=d.get("slug", slug), title=d.get("title", slug), body=d.get("body", ""),
                     version=d.get("version"), backlinks=list(d.get("backlinks") or []), raw=d)
+        if page.version:
+            self._versioni[(self._space(space), slug)] = page.version
+        return page
 
     def write_page(
         self,
@@ -288,6 +307,8 @@ class Sinapsi:
         page changed after `base_version`: nothing is written in that case."""
         wire = [s.to_wire() if isinstance(s, Source) else dict(s) for s in sources] if sources else None
         space_id = self._space(space)
+        if base_version is None:  # la versione che questo client ha letto o scritto per ultima, se c'e'
+            base_version = self._versioni.get((space_id, slug))
         text = self._mcp("write_page", {
             "slug": slug, "title": title, "content": content, "space": space_id,
             "sources": wire, "publishable": publishable, "base_version": base_version,
@@ -306,6 +327,8 @@ class Sinapsi:
             )
         if not d.get("accepted"):
             raise ToolError(d.get("reason") or d.get("error") or text[:300])
+        if d.get("version"):
+            self._versioni[(space_id, slug)] = d["version"]
         return WriteResult(space=d.get("space", space_id), slug=d.get("slug", slug), version=d.get("version"),
                            carried=int(d.get("carried", 0)), fresh=int(d.get("fresh", 0)),
                            retired=int(d.get("retired", 0)), raw=d)

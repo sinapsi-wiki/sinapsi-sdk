@@ -4,12 +4,17 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sinapsi"
-version = "0.1.0"
+version = "0.1.1"
 description = "Client for Sinapsi.wiki, a verified-memory service with MCP and REST APIs."
 readme = "README.md"
 license = { text = "MIT" }
+authors = [{ name = "Salesmart S.r.l." }]
 requires-python = ">=3.9"
 dependencies = ["httpx>=0.24"]
+
+[project.urls]
+Homepage = "https://sinapsi.wiki"
+Documentation = "https://sinapsi.wiki/docs/"
 
 [project.optional-dependencies]
 test = ["pytest>=7"]

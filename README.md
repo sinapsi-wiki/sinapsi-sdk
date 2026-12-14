@@ -9,11 +9,9 @@ There are two packages with the same interface:
 | Python 3.9 or later | `sinapsi` | `httpx` |
 | TypeScript, Node 18 or later and browsers | `@sinapsi-wiki/sdk` | nothing beyond `fetch` and WebCrypto |
 
-Version 0.1.0 is not published yet. For now, install from this folder.
-
 ```bash
-pip install ./python
-npm install ./typescript
+pip install sinapsi
+npm install @sinapsi-wiki/sdk
 ```
 
 ## Update a page without erasing someone else's work

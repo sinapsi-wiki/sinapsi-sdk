@@ -239,3 +239,52 @@ def test_sources_are_sent_with_documented_names():
     make_client(handler, space="s1").write_page("p", "T", "x", sources=[Source("https://example.com", "2026-12-01", "n")], agent="a-1")
     assert got["sources"] == [{"url": "https://example.com", "letta_il": "2026-12-01", "nota": "n"}]
     assert got["agent"] == "a-1"
+
+
+# ---- sicurezza (14/12/2026): il token non parte mai in chiaro verso un altro computer
+import pytest as _pytest
+from sinapsi import Sinapsi as _S
+from sinapsi.errors import ConnectionFailedError as _CFE
+
+
+@_pytest.mark.parametrize("url", ["http://sinapsi.wiki", "http://example.com:8080", "HTTP://evil.test"])
+def test_token_never_sent_over_plain_http_to_remote(url):
+    c = _S(token="t" * 24, base_url=url, space="s")
+    with _pytest.raises(_CFE):
+        c.list_spaces()
+
+
+@_pytest.mark.parametrize("url", ["http://localhost:8001", "http://127.0.0.1:4205", "http://[::1]:9"])
+def test_plain_http_allowed_for_this_computer(url):
+    import httpx
+    seen = {}
+    def handler(req):
+        seen["auth"] = req.headers.get("authorization")
+        return httpx.Response(200, json=[])
+    c = _S(token="t" * 24, base_url=url, transport=httpx.MockTransport(handler))
+    c.list_spaces()
+    assert seen["auth"] == "Bearer " + "t" * 24
+
+
+# ---- 0.1.1: write_page manda da sola l'ultima versione letta o scritta (server con «leggi prima»)
+def test_write_page_sends_the_version_read_with_get_page():
+    import json as _json
+    import httpx as _httpx
+    inviate = []
+
+    def handler(req):
+        if req.method == "GET" and req.url.path.endswith("/pages/limite"):
+            return _httpx.Response(200, json={"slug": "limite", "title": "Limite", "body": "x", "version": "v-letta"})
+        if req.url.path == "/mcp/":
+            args = _json.loads(req.content)["params"]["arguments"]
+            inviate.append(args.get("base_version"))
+            return _httpx.Response(200, json=mcp_text({"accepted": True, "slug": "limite", "version": "v-scritta"}))
+        return _httpx.Response(404, json={"detail": "?"})
+
+    c = make_client(handler, space="s")
+    c.write_page("nuova", "Nuova", "testo")            # pagina mai vista: nessuna versione
+    c.get_page("limite")
+    c.write_page("limite", "Limite", "testo")          # letta: manda quella letta
+    c.write_page("limite", "Limite", "testo 2")        # appena scritta: manda quella scritta
+    c.write_page("limite", "Limite", "t", base_version="esplicita")  # quella passata vince sempre
+    assert inviate == [None, "v-letta", "v-scritta", "esplicita"]
