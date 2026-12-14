@@ -1,10 +1,18 @@
 {
   "name": "@sinapsi-wiki/sdk",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Client for Sinapsi.wiki, a verified-memory service with MCP and REST APIs.",
   "license": "MIT",
   "author": "Salesmart S.r.l.",
   "homepage": "https://sinapsi.wiki/docs/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sinapsi-wiki/sinapsi-sdk.git",
+    "directory": "typescript"
+  },
+  "bugs": {
+    "url": "https://github.com/sinapsi-wiki/sinapsi-sdk/issues"
+  },
   "type": "module",
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
