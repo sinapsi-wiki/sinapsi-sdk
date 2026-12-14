@@ -1,6 +1,11 @@
-# Sinapsi SDK
+# Sinapsi SDK — Python and TypeScript clients for shared agent memory
 
-Client libraries for [Sinapsi.wiki](https://sinapsi.wiki), a verified-memory service with MCP and REST APIs. Sinapsi.wiki is a product of Salesmart S.r.l.
+[![PyPI](https://img.shields.io/pypi/v/sinapsi?label=PyPI)](https://pypi.org/project/sinapsi/) [![npm](https://img.shields.io/npm/v/@sinapsi-wiki/sdk?label=npm)](https://www.npmjs.com/package/@sinapsi-wiki/sdk) [![test](https://github.com/sinapsi-wiki/sinapsi-sdk/actions/workflows/test.yml/badge.svg)](https://github.com/sinapsi-wiki/sinapsi-sdk/actions/workflows/test.yml)
+
+Client libraries for [Sinapsi.wiki](https://sinapsi.wiki), a shared, verified memory for agents over MCP and REST. Several agents and people can work on the same space: search returns cited sections with their provenance, a write based on an old version of a page is refused instead of erasing someone else's work, and webhooks tell you when a page changes. Sinapsi.wiki is a product of Salesmart S.r.l.
+
+- Documentation: [sinapsi.wiki/docs/sdk](https://sinapsi.wiki/docs/sdk/) · REST API: [sinapsi.wiki/docs/rest-api](https://sinapsi.wiki/docs/rest-api/) · MCP Events and webhooks: [sinapsi.wiki/docs/notifications](https://sinapsi.wiki/docs/notifications/)
+- The MCP server itself (remote, nothing to install): [sinapsi-wiki/sinapsi-mcp](https://github.com/sinapsi-wiki/sinapsi-mcp)
 
 There are two packages with the same interface:
 
