@@ -6,7 +6,7 @@ There are two packages with the same interface:
 
 | Language | Package | Needs |
 |---|---|---|
-| Python 3.9 or later | `sinapsi` | `httpx` |
+| Python 3.10 or later | `sinapsi` | `httpx` |
 | TypeScript, Node 18 or later and browsers | `@sinapsi-wiki/sdk` | nothing beyond `fetch` and WebCrypto |
 
 ```bash

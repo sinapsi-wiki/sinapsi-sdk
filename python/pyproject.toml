@@ -9,7 +9,7 @@ description = "Client for Sinapsi.wiki, a verified-memory service with MCP and R
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Salesmart S.r.l." }]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = ["httpx>=0.24"]
 
 [project.urls]
