@@ -5,7 +5,18 @@ import {
 import type { Answer, Json, Page, PageHit, PublicWiki, SearchResponse, SearchResult, Source, Space, WriteResult } from "./types.js";
 
 export const DEFAULT_BASE_URL = "https://sinapsi.wiki";
-export const VERSION = "0.1.3";
+export const VERSION = "0.1.4";
+
+/** Agent Skills: 1-64 characters, lowercase letters, digits and single hyphens, no hyphen at either end. */
+const SKILL_NAME = /^[a-z0-9](?:[a-z0-9]|-(?!-)){0,62}[a-z0-9]$|^[a-z0-9]$/;
+
+export interface SkillInfo {
+  name: string;
+  description: string;
+  version: string;
+  page: string;
+  files: string[];
+}
 
 export interface ClientOptions {
   /** Account token. Defaults to the SINAPSI_TOKEN environment variable where there is one. */
@@ -353,6 +364,63 @@ export class Sinapsi {
   async removeWebhook(webhookId: string, opts: { space?: string } = {}): Promise<Json> {
     return this.json("DELETE", `/api/v1/spaces/${this.spaceId(opts.space)}/webhooks/${webhookId}`);
   }
+  // ------------------------------------------------------------ AGENTS.md and skills
+
+  /** The page `page` of a space (by default `agents`) as the text of an AGENTS.md file. */
+  async getAgentsMd(opts: { space?: string; page?: string } = {}): Promise<string> {
+    try {
+      const resp = await this.send("GET", `/api/v1/spaces/${this.spaceId(opts.space)}/agents-md`, { auth: true, query: { page: opts.page ?? "agents" } });
+      return await resp.text();
+    } catch (e) {
+      if (e instanceof NotFoundError) throw new PageNotFoundError(e.message, e.status, e.body);
+      throw e;
+    }
+  }
+
+  /** The skills kept in a space (pages `skills/<name>`): name, description, version and files. */
+  async listSkills(opts: { space?: string } = {}): Promise<SkillInfo[]> {
+    const d = await this.json("GET", `/api/v1/spaces/${this.spaceId(opts.space)}/skills`);
+    return (d.skills ?? []) as SkillInfo[];
+  }
+
+  /** One file of a skill: `SKILL.md` or one of the extra `.md` files listed by listSkills. */
+  async getSkillFile(name: string, path = "SKILL.md", opts: { space?: string } = {}): Promise<string> {
+    const resp = await this.send("GET", `/api/v1/spaces/${this.spaceId(opts.space)}/skills/${name}`, { auth: true, query: { file: path } });
+    return await resp.text();
+  }
+
+  /**
+   * Write AGENTS.md from the space (Node only). The page in Sinapsi stays the one to edit.
+   */
+  async pullAgentsMd(path = "AGENTS.md", opts: { space?: string; page?: string } = {}): Promise<string> {
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(path, await this.getAgentsMd(opts), "utf8");
+    return path;
+  }
+
+  /**
+   * Write every skill of the space into `directory/<name>/`, e.g. `.claude/skills` for Claude Code (Node only).
+   * Files outside `directory` are never written.
+   */
+  async pullSkills(directory: string, opts: { space?: string } = {}): Promise<string[]> {
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    const nodePath = await import("node:path");
+    const root = nodePath.resolve(directory);
+    const written: string[] = [];
+    for (const skill of await this.listSkills(opts)) {
+      if (!SKILL_NAME.test(skill.name)) continue;
+      const folder = nodePath.join(root, skill.name);
+      for (const rel of skill.files ?? []) {
+        const target = nodePath.resolve(folder, rel);
+        if (!target.startsWith(folder + nodePath.sep)) continue;
+        await mkdir(nodePath.dirname(target), { recursive: true });
+        await writeFile(target, await this.getSkillFile(skill.name, rel, opts), "utf8");
+        written.push(target);
+      }
+    }
+    return written;
+  }
+
 }
 
 function toolError(message: string): SinapsiError {

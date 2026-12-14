@@ -99,13 +99,26 @@ Public calls never send a token.
 | `news()` | `news()` | What others changed since you last asked. |
 | `quota()` | `quota()` | Your plan's request and history limits. |
 | `list_webhooks`, `add_webhook`, `test_webhook`, `remove_webhook` | same, in camel case | Event destinations of a space. |
+| `get_agents_md(page="agents")`, `pull_agents_md(path)` | `getAgentsMd({page})`, `pullAgentsMd(path)` | A page of the space as AGENTS.md, as text or written to a file. |
+| `list_skills()`, `get_skill_file(name, path)`, `pull_skills(directory)` | `listSkills()`, `getSkillFile(name, path)`, `pullSkills(directory)` | The skills kept in the space, in the Agent Skills format. |
 | `list_public_wikis()` | `listPublicWikis()` | The catalogue of public wikis. |
 | `get_public_wiki`, `list_public_pages`, `get_public_page` | same, in camel case | One public wiki, its pages, one page. |
 | `search_public(wiki, query)` | `searchPublic(wiki, query)` | Pages of one public wiki. |
 | `search_public_wikis(query)` | `searchPublicWikis(query)` | Wikis that match, with their best pages. |
 | `search_all_public(query, wiki=None)` | `searchAllPublic(query, wiki)` | Site-wide page search. |
 
-Reads and most account calls use the REST API. `write_page`, `search` and `news` use the MCP endpoint over HTTP, because the documented conflict answer with `current_version` and `changed_sections_now_say` is part of the MCP `write_page` tool. The REST write answers 409 with the current version only inside a message.
+Reads and most account calls use the REST API. `write_page`, `search` and `news` use the MCP endpoint over HTTP.
+
+## AGENTS.md and skills from a space
+
+A team keeps its AGENTS.md (the page `agents`) and its skills (pages `skills/<name>`) in one space, and every agent gets the same files:
+
+```bash
+python -m sinapsi agents-md --space my-team
+python -m sinapsi skills --space my-team --dir .claude/skills
+```
+
+Files are written only inside the folder you give. Details: [AGENTS.md and skills](https://sinapsi.wiki/docs/agents-md-and-skills/).
 
 ## Errors
 

@@ -1,6 +1,6 @@
 {
   "name": "@sinapsi-wiki/sdk",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Client for Sinapsi.wiki, a verified-memory service with MCP and REST APIs.",
   "license": "MIT",
   "author": "Salesmart S.r.l.",

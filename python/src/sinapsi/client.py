@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from pathlib import Path
 from urllib.parse import urlsplit
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
@@ -35,7 +36,7 @@ from .models import (
 )
 
 DEFAULT_BASE_URL = "https://sinapsi.wiki"
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 # The token never travels in clear text: plain http is allowed only towards this computer (tests, a local server).
 _LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
@@ -52,6 +53,8 @@ _HEADER = re.compile(
     r" via=(?P<via>\w+) weight=(?P<weight>[0-9.]+)\]"
 )
 _CURRENT_VERSION = re.compile(r"Versione attuale:\s*(\S+)")
+# Agent Skills: 1-64 characters, lowercase letters, digits and single hyphens, no hyphen at either end.
+_SKILL_NAME = re.compile(r"^[a-z0-9](?:[a-z0-9]|-(?!-)){0,62}[a-z0-9]$|^[a-z0-9]$")
 
 
 def _detail(body: Any) -> str:
@@ -429,3 +432,46 @@ class Sinapsi:
 
     def remove_webhook(self, webhook_id: str, space: Optional[str] = None) -> Dict[str, Any]:
         return self._json("DELETE", f"/api/v1/spaces/{self._space(space)}/webhooks/{webhook_id}")
+
+    # ------------------------------------------------------------------ AGENTS.md and skills
+
+    def get_agents_md(self, space: Optional[str] = None, page: str = "agents") -> str:
+        """The page `page` of a space (by default `agents`) as the text of an AGENTS.md file."""
+        try:
+            return self._send("GET", f"/api/v1/spaces/{self._space(space)}/agents-md", auth=True,
+                              params={"page": page}).text
+        except NotFoundError as exc:
+            raise PageNotFoundError(exc.message, exc.status, exc.body) from exc
+
+    def pull_agents_md(self, path: Union[str, Path] = "AGENTS.md", space: Optional[str] = None,
+                       page: str = "agents") -> Path:
+        """Write AGENTS.md from the space. The page in Sinapsi stays the one to edit."""
+        target = Path(path)
+        target.write_text(self.get_agents_md(space, page), encoding="utf-8")
+        return target
+
+    def list_skills(self, space: Optional[str] = None) -> List[Dict[str, Any]]:
+        """The skills kept in a space (pages `skills/<name>`): name, description, version and files."""
+        return list(self._json("GET", f"/api/v1/spaces/{self._space(space)}/skills").get("skills") or [])
+
+    def get_skill_file(self, name: str, path: str = "SKILL.md", space: Optional[str] = None) -> str:
+        """One file of a skill: `SKILL.md` or one of the extra `.md` files listed by list_skills."""
+        return self._send("GET", f"/api/v1/spaces/{self._space(space)}/skills/{name}", auth=True, params={"file": path}).text
+
+    def pull_skills(self, directory: Union[str, Path], space: Optional[str] = None) -> List[Path]:
+        """Write every skill of the space into `directory/<name>/`, e.g. `.claude/skills` for Claude Code.
+        Files outside `directory` are never written."""
+        root = Path(directory).resolve()
+        written: List[Path] = []
+        for skill in self.list_skills(space):
+            name = str(skill.get("name", ""))
+            if not _SKILL_NAME.match(name):
+                continue
+            for rel in skill.get("files") or []:
+                target = (root / name / str(rel)).resolve()
+                if root / name not in target.parents:
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(self.get_skill_file(name, str(rel), space), encoding="utf-8")
+                written.append(target)
+        return written
