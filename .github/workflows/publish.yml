@@ -1,0 +1,60 @@
+# Publishes both packages when a tag vX.Y.Z is pushed. No stored keys: PyPI and npm trust this workflow
+# (trusted publishing, OIDC). The tag must match the version in python/pyproject.toml and typescript/package.json.
+name: publish
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches both package versions
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          py=$(grep -m1 '^version' python/pyproject.toml | cut -d'"' -f2)
+          ts=$(node -p "require('./typescript/package.json').version")
+          echo "tag=$tag python=$py typescript=$ts"
+          test "$tag" = "$py" && test "$tag" = "$ts"
+  pypi:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build pytest && pip install ./python
+      - run: pytest -q python/tests
+        env:
+          SINAPSI_LIVE: "0"
+      - run: python -m build python
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: python/dist
+  npm:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write
+    defaults:
+      run:
+        working-directory: typescript
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - run: npm install -g npm@latest
+      - run: npm ci
+      - run: npm test
+        env:
+          SINAPSI_LIVE: "0"
+      - run: npm publish --access public --provenance
