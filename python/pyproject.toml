@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sinapsi"
-version = "0.1.1"
+version = "0.1.2"
 description = "Client for Sinapsi.wiki, a verified-memory service with MCP and REST APIs."
 readme = "README.md"
 license = { text = "MIT" }

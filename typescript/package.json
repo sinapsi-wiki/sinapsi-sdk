@@ -1,6 +1,6 @@
 {
   "name": "@sinapsi-wiki/sdk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Client for Sinapsi.wiki, a verified-memory service with MCP and REST APIs.",
   "license": "MIT",
   "author": "Salesmart S.r.l.",
@@ -24,7 +24,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "tsc -p tsconfig.json && node --test dist/test/"
+    "test": "tsc -p tsconfig.json && node --test dist/test/*.test.js"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

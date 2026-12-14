@@ -5,7 +5,7 @@ import {
 import type { Answer, Json, Page, PageHit, PublicWiki, SearchResponse, SearchResult, Source, Space, WriteResult } from "./types.js";
 
 export const DEFAULT_BASE_URL = "https://sinapsi.wiki";
-export const VERSION = "0.1.1";
+export const VERSION = "0.1.2";
 
 export interface ClientOptions {
   /** Account token. Defaults to the SINAPSI_TOKEN environment variable where there is one. */

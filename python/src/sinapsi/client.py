@@ -35,7 +35,7 @@ from .models import (
 )
 
 DEFAULT_BASE_URL = "https://sinapsi.wiki"
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 # The token never travels in clear text: plain http is allowed only towards this computer (tests, a local server).
 _LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
